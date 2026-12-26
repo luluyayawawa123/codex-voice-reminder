@@ -16,7 +16,9 @@
 | Windows | 已实测 | System.Speech 本地中文语音和 FFmpeg |
 | macOS | 理论支持，未在 Mac 实机验证 | say、afplay 和 FFmpeg |
 
-首次等 **60 秒**，之后每 **30 秒** 提醒一次，从启动起最多 **30 分钟**。收到回复后由 AI 停止。多个对话分别计时，撞在一起时只播放一条。前半段先说任务代称、实际进度和需要你做的事。稍停后，再说一句与任务相关的演绎。两段都由当前 AI 在发起等待时现写。首次到点才在本机合成，两段拼成一份音频，本轮原样循环。下一次等待重新写。生成文字占用当前对话的 token，重复播放不请求模型。
+首次等 **60 秒**，之后每 **30 秒** 提醒一次，从启动起最多 **30 分钟**。收到回复后由 AI 停止。多个对话同时到点时会排队，前一条播完再播下一条。每个对话只保留一次待播提醒，从实际开播时重新计时。等待期间收到回复或达到时限会退出，不补播。
+
+前半段先说任务代称、实际进度和需要你做的事。稍停后，再说一句与任务相关的演绎。两段都由当前 AI 在发起等待时现写。首次到点才在本机合成，两段拼成一份音频，本轮原样循环。下一次等待重新写。生成文字占用当前对话的 token，重复播放不请求模型。
 
 ## 其他 AI Agent 能用吗？
 
@@ -76,6 +78,14 @@
 - 经同意后分别测试无菜单的文字问题、异步选项菜单和需手动操作的请求。检查每轮只启动一次，回复、取消或改需求后停止。单纯进度、完成通知和静音时不启动。若 AI 无法在用户电脑上执行、运行环境不允许后台进程或系统无中文语音，请明确说明。不要把模拟测试当作实机验证。
 - 告知用户改了哪些文件、如何切换风格，以及可新开对话加载规则。更换风格只需修改 styles.txt 中的选项，下次启动生效。
 - 卸载时先确认是否需要停止全部会话，清理本工具的规则和文件，保留个人配置、备份和其他文件。
+
+### 多窗口验证与排查
+
+升级时同步替换对应平台的脚本和 `arcade.txt`，保留自选风格。已经启动的提醒沿用原脚本，下一次启动才使用新版。末尾附加的静音缩短至 0.35 秒。
+
+- Windows 可在项目根目录运行 `powershell.exe -NoProfile -File .\tests\queue.ps1`。测试使用独立的同步对象和临时文件，加快计时，在音频送进播放器前将采样清零。检查多进程轮播、取消、超时和重播间隔。
+- macOS 可运行 `/bin/bash tests/queue.sh`。测试在临时目录中模拟播放器，检查互斥、排队、取消和过期排队记录。仍需在真机验证系统语音和扬声器。
+- `Status` 返回 `running` 只表示提醒进程仍在运行。排查时可在启动提醒前给当前终端设置环境变量 `CODEX_VOICE_TRACE=1`。默认不写日志。启用后，脚本目录下的 `trace-进程号.log` 只记录 UTC 时间及排队、调用播放器、播放等待结束和退出四个阶段，不记录台词或对话编号。日志无法确认扬声器实际发声。排查后取消该环境变量，可删除这些日志。
 
 脚本不读取对话记录，也不监测用户是否在电脑旁。启动和停止依赖 AI 执行指令。播报内容会被旁人听见，也可能出现在本机命令参数中。Windows 合成后在内存复播，Mac 复用本轮的临时文件。临时音频正常结束时清理。若进程异常退出，可检查系统临时目录中的 codex-voice- 开头的子目录或 Mac 的 run 目录清理残留。默认随机混搭中的玩笑属于提醒文案，不代表实际任务状态。
 
@@ -197,6 +207,14 @@ if ($Action -ne 'Worker') {
     return
 }
 
+function Write-ReminderTrace([string]$Stage) {
+    if ($env:CODEX_VOICE_TRACE -ne '1') { return }
+    try {
+        $line = [DateTime]::UtcNow.ToString('o') + ' ' + $Stage + [Environment]::NewLine
+        [IO.File]::AppendAllText((Join-Path $PSScriptRoot "trace-$PID.log"),$line)
+    } catch { } # Diagnostic output must never prevent playback or cleanup.
+}
+
 function Convert-ReminderVoice($voice,$message) {
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('codex-voice-' + [guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($dir)
@@ -249,6 +267,8 @@ try {
     $all = [Threading.EventWaitHandle]::new($false,'ManualReset',$allName)
     $events = [Threading.WaitHandle[]]@($mine,$all)
     $gate = [Threading.Mutex]::new($false,($prefix + 'speaker'))
+    # Stop events come first so cancellation wins a simultaneous wake-up.
+    $queue = [Threading.WaitHandle[]]@($mine,$all,$gate)
     $bytes = $null
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $next = $firstDelay * 1000
@@ -257,14 +277,14 @@ try {
         $wait = [int][Math]::Max([long]0, [long]($next - $timer.ElapsedMilliseconds))
         if ([Threading.WaitHandle]::WaitAny($events,$wait) -ne [Threading.WaitHandle]::WaitTimeout) { break }
         if ($timer.ElapsedMilliseconds -ge $limitMs) { break }
-        # Skip missed repeats after sleep. Don't talk over another Codex chat.
-        $next = $timer.ElapsedMilliseconds + $interval * 1000
-        try { $speaking = $gate.WaitOne(0) }
-        catch [Threading.AbandonedMutexException] { $speaking = $true }
-        if (!$speaking) { continue }
+        if ($null -eq $bytes) { $bytes = Convert-ReminderVoice $voice $Tail }
+        $remaining = $limitMs - $timer.ElapsedMilliseconds
+        if ($remaining -le 0) { break }
+        Write-ReminderTrace 'queued'
+        try { $ready = [Threading.WaitHandle]::WaitAny($queue,[int]$remaining) }
+        catch [Threading.AbandonedMutexException] { $ready = 2 } # We now own the mutex.
+        if ($ready -ne 2) { break }
         try {
-            if ([Threading.WaitHandle]::WaitAny($events,0) -ne [Threading.WaitHandle]::WaitTimeout) { break }
-            if ($null -eq $bytes) { $bytes = Convert-ReminderVoice $voice $Tail }
             if ($timer.ElapsedMilliseconds -ge $limitMs -or $mine.WaitOne(0) -or $all.WaitOne(0)) { break }
             $stream = [IO.MemoryStream]::new($bytes)
             $player = New-Object System.Media.SoundPlayer
@@ -273,8 +293,11 @@ try {
                 $player.Load()
                 $duration = [int](1000 * ($bytes.Length - 44) / [BitConverter]::ToInt32($bytes,28)) + 250
                 $player.Play()
+                $next = $timer.ElapsedMilliseconds + $interval * 1000
+                Write-ReminderTrace 'playing'
                 $remaining = [int][Math]::Max([long]0, [long]($limitMs - $timer.ElapsedMilliseconds))
                 if ([Threading.WaitHandle]::WaitAny($events,[Math]::Min($duration,$remaining)) -ne [Threading.WaitHandle]::WaitTimeout) { return }
+                if ($remaining -ge $duration) { Write-ReminderTrace 'completed' }
             } finally {
                 $player.Stop()
                 $player.Dispose()
@@ -283,6 +306,7 @@ try {
         } finally { $gate.ReleaseMutex() }
     }
 } finally {
+    Write-ReminderTrace 'exit'
     $voice.Dispose()
     if ($gate) { $gate.Dispose() }
     if ($all) { $all.Dispose() }
@@ -364,10 +388,17 @@ esac
 token="$dir/worker.$$"
 echo "$$" > "$token" || exit 1
 child=
+ticket=
+trace() {
+  [[ ${CODEX_VOICE_TRACE:-} == 1 ]] || return 0
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$1" >> "$dir/../trace-$$.log" || :
+}
 cleanup() {
   if [[ -n $child ]]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; fi
+  if [[ -n $ticket ]]; then release "$ticket"; fi
   release "$gate"
   release "$chat"
+  trace exit
   unlink "$token"
   if [[ -n ${tmp:-} ]]; then
     rm -f "$tmp"/{facts,tail,in,intro,mix,active,out}.wav
@@ -379,8 +410,7 @@ trap 'exit 0' TERM INT
 claim "$chat" || exit 0
 tmp=$(mktemp -d "$dir/audio.XXXXXXXX") || exit 1
 { IFS= read -r intro; IFS= read -r mix; IFS= read -r trim; IFS= read -r norm; IFS= read -r join || [[ -n $join ]]; } < "$dir/../arcade.txt" || exit 1
-speak() {
-  if [[ -s "$tmp/out.wav" ]]; then exec /usr/bin/afplay "$tmp/out.wav"; fi
+render() {
   local opts=(-nostdin -v error -y)
   local pcm=(-ac 1 -ar 22050 -c:a pcm_s16le)
   /usr/bin/say -v "$voice" -o "$tmp/facts.wav" --file-format=WAVE --data-format=LEI16@22050 "${label}，${progress}。${request}。" || exit 1
@@ -391,25 +421,44 @@ speak() {
   ffmpeg "${opts[@]}" -i "$tmp/mix.wav" -af "$trim" "${pcm[@]}" "$tmp/active.wav" || exit 1
   ffmpeg "${opts[@]}" -i "$tmp/active.wav" -af "$norm" "${pcm[@]}" "$tmp/out.wav" || exit 1
   rm -f "$tmp"/{facts,tail,in,intro,mix,active}.wav
-  waiting || exit 0
-  exec /usr/bin/afplay "$tmp/out.wav"
+}
+# Earlier ready times first. The PID breaks ties within the same second.
+first_in_line() {
+  local other
+  for other in "$dir"/turn.*; do
+    [[ $other == "$ticket" ]] && return 0
+    active "$other" && return 1
+    unlink "$other" 2>/dev/null
+  done
+  return 1
 }
 SECONDS=0
 next=60
 waiting() { (( SECONDS < 1800 )) && [[ $(owner "$chat") == "$$" ]]; }
 while waiting; do
   if (( SECONDS < next )); then sleep 1; continue; fi
-  next=$((SECONDS + 30))
-  claim "$gate" || continue
+  if [[ ! -s "$tmp/out.wav" ]]; then render "$tail"; fi
+  ticket="$dir/turn.$(date +%s).$$"
+  ln "$token" "$ticket" || exit 1
+  trace queued
+  while ! first_in_line || ! claim "$gate"; do
+    waiting || exit 0
+    sleep 0.2
+  done
+  release "$ticket"
+  ticket=
   waiting || exit 0
-  speak "$tail" &
+  /usr/bin/afplay "$tmp/out.wav" &
   child=$!
+  next=$((SECONDS + 30))
+  trace playing
   while kill -0 "$child" 2>/dev/null; do
     waiting || exit 0
     sleep 0.2
   done
   wait "$child" || exit 1
   child=
+  trace completed
   release "$gate"
 done
 ```
@@ -420,6 +469,6 @@ done
 aevalsrc='trunc(if(lt(mod(n/22050*523.25,1),0.25),1,-1)*0.28*min(1,n/176.4)*(1-n/1984*0.35)*min(1,(1984-n)/264)*32767)/32768':s=22050,atrim=end_sample=1984,apad=pad_len=441[a0];aevalsrc='trunc(if(lt(mod(n/22050*659.25,1),0.25),1,-1)*0.28*min(1,n/176.4)*(1-n/1984*0.35)*min(1,(1984-n)/264)*32767)/32768':s=22050,atrim=end_sample=1984,apad=pad_len=441[a1];aevalsrc='trunc(if(lt(mod(n/22050*783.99,1),0.25),1,-1)*0.3*min(1,n/176.4)*(1-n/1984*0.35)*min(1,(1984-n)/264)*32767)/32768':s=22050,atrim=end_sample=1984,apad=pad_len=441[a2];aevalsrc='trunc(if(lt(mod(n/22050*1046.5,1),0.25),1,-1)*0.32*min(1,n/176.4)*(1-n/3307*0.35)*min(1,(3307-n)/264)*32767)/32768':s=22050,atrim=end_sample=3307,apad=pad_len=1764[a3];aevalsrc='trunc(if(lt(mod(n/22050*783.99,1),0.5),1,-1)*0.26*min(1,n/176.4)*(1-n/1764*0.35)*min(1,(1764-n)/264)*32767)/32768':s=22050,atrim=end_sample=1764,apad=pad_len=441[a4];aevalsrc='trunc(if(lt(mod(n/22050*1046.5,1),0.5),1,-1)*0.32*min(1,n/176.4)*(1-n/4410*0.35)*min(1,(4410-n)/264)*32767)/32768':s=22050,atrim=end_sample=4410,apad=pad_len=2646[a5];[a0][a1][a2][a3][a4][a5]concat=n=6:v=0:a=1
 [1:a]silenceremove=start_periods=1:start_threshold=-45dB,aresample=22050,highpass=f=220,lowpass=f=5200,aecho=0.88:0.75:11|22:0.38|0.20,acrusher=bits=10:mode=log:samples=2:mix=0.22,volume=1.35,alimiter=limit=0.92[v];[0:a]aresample=22050[intro];[intro][v]concat=n=2:v=0:a=1,apad=pad_dur=3.5[out]
 areverse,silenceremove=start_periods=1:start_threshold=-55dB,areverse
-loudnorm=I=-10.5:TP=-0.5:LRA=7:linear=true,alimiter=limit=0.95:attack=2:release=40,apad=pad_dur=3.5
+loudnorm=I=-10.5:TP=-0.5:LRA=7:linear=true,alimiter=limit=0.95:attack=2:release=40,apad=pad_dur=0.35
 [0:a]aresample=22050,areverse,silenceremove=start_periods=1:start_threshold=-55dB,areverse,apad=pad_dur=0.42[a];[1:a]aresample=22050,silenceremove=start_periods=1:start_threshold=-45dB[b];[a][b]concat=n=2:v=0:a=1[out]
 ```
