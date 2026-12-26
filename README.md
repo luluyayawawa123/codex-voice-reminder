@@ -26,7 +26,7 @@
 
 **想听哪种播报风格？** 保持下列顺序。菜单空间有限时，前两项原样保留，第三项可展开其余风格。支持多选和定制。
 
-1. **随机混搭风格（默认）**。每次新等待由 AI 从 20 种风格中选一种来创作，尽量不重复上次的风格。
+1. **随机混搭风格（默认）**。本地脚本每轮从 20 种风格中随机选一种，AI 按它创作。不同轮次可能抽到同一种。
 2. **银河系漫游指南式冷幽默**。用一本正经的星际观察，调侃眼前的具体任务。
 3. **自选风格**。深情独白、中二觉醒、严肃公文、一本正经胡说八道、喜剧现场、简洁干练、温柔陪伴、俏皮活泼、贴心管家、电台主播、武侠江湖、太空通讯、悬疑侦探、体育解说、古风诗意、市井吆喝、深夜食堂、猫咪视角、极简电报。
 4. **自己描述**。把偏好写成创作要求，避免预设台词。
@@ -37,41 +37,65 @@
 
 1. 确认操作的是用户运行 Codex 的电脑。默认目录为 `~/.codex`，若已设置 CODEX_HOME，使用实际目录，并同步修改下文路径。先读现有全局规则，备份将改动的文件。保留原有内容和编码，不要把本说明整篇写进全局指令。遇到同名但用途不同的文件，先询问。
 2. Windows 确认 Windows PowerShell 5.1 的 System.Speech 有可用的 zh-CN 语音。Mac 用 `/usr/bin/say -v '?'` 确认已有可离线使用的 zh_CN 语音。缺少时告知用户，不自动下载，不改执行策略。两端都要确认 Codex 终端能运行 FFmpeg，支持 lavfi、aevalsrc、aecho、acrusher、loudnorm 和 alimiter。缺失时说明依赖，经用户同意后安装，再做合成测试。
-3. 创建个人目录 `~/.codex/voice-reminder/`。默认随机混搭保留下方整条风格指令。若用户指定风格，用所选风格及简短的创作要求替换这条指令。无需台词库。
-4. 从文末按文件名提取代码块正文，不含围栏。两端都写 `arcade.txt`，保留五行，不折行，UTF-8 无 BOM，LF 换行。Windows 另写 `remind.ps1`，UTF-8 **带 BOM**。Mac 另写 `remind.sh`，UTF-8 **无 BOM**，LF 换行。Mac 可将脚本中自动选取的 voice 改成用户确认过的本地声音名称。无需管理员权限。
-5. 将下面的规则合并进生效的用户级 AGENTS.md，更新时替换原有语音提醒小节，避免重复。把 START、STOP、STOPALL 换成本平台实际命令。不要同时放两套命令。
+3. 创建个人目录 `~/.codex/voice-reminder/`。把文末 styles.txt 写入该目录，一行一个风格，默认保留全部。若用户只选一种或多种，仅保留所选项。自定义名称限 1 到 32 个汉字、字母、数字、中文逗号或顿号，去重，不加编号。
+4. 提取下方代码块，不含围栏。两端都需要 styles.txt 和 arcade.txt，后者保留五行，不折行。Windows 另写 remind.ps1，UTF-8 带 BOM。Mac 另写 remind.sh。其他文件用 UTF-8 无 BOM 和 LF 换行。升级时先更新这些文件，再改全局规则。
+5. 只把当前平台对应的两行规则合并到生效的用户级 AGENTS.md。替换原有提醒小节，保留其他内容。普通对话不读脚本、风格表或本说明。确需回复时先运行 Brief，它只返回一个风格及启动指引，不播放。Stop 直接停止当前对话，仅当用户明确要求停止全部时才用 StopAll。
 
-| 操作 | Windows PowerShell | macOS |
-| --- | --- | --- |
-| START | `& "$HOME\.codex\voice-reminder\remind.ps1" Start -Label '字幕校对' -Progress '初稿已完成' -Request '请确认译文' -Tail '这句台词还差你最后一锤定音。'` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Start '字幕校对' '初稿已完成' '请确认译文' '这句台词还差你最后一锤定音。'` |
-| STOP | `& "$HOME\.codex\voice-reminder\remind.ps1" Stop` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Stop` |
-| STOPALL | `& "$HOME\.codex\voice-reminder\remind.ps1" StopAll` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" StopAll` |
+**Windows**
 
 ```markdown
-## 等待我回复时的语音提醒
+## 等待回复
+仅确需我答复或操作且未要求静音时，用 `& "$HOME\.codex\voice-reminder\remind.ps1" Brief` 取本轮播报指引，按其启动一次。跨轮若有待答，收到回复（含取消、改需求）或无需再等，优先将 Brief 换成 Stop 执行。
+```
 
-- 仅需我选择、澄清、确认或操作时执行 START。异步菜单发出后立即启动，同步提问前启动。每轮一次，60 秒首播，间隔 30 秒，满半小时不重启。静音要求优先，进度、单纯完工、可选建议不提醒。
-- 根据当前对话一次现写四项，禁用隐私、路径、原问题。前三项限汉字数字，依次为可区分窗口的任务代称、真实进度、具体请求，最多 12、14、14 字。第四项紧扣该任务细节演绎一句，不照抄、不虚构事实，2 至 40 字，限汉字数字及，。！？、…。本轮复播同一音频，不另调模型。
-- 随机混搭，每轮任选一种，尽量避开上次：中二、深情、公文、正经胡说、喜剧、银河系漫游指南式冷幽默、干练、温柔、俏皮、管家、电台、武侠、太空、侦探、体育解说、古风、吆喝、食堂、猫咪、电报。
-- 跨轮也检查待答。收到回复（含取消、改需求）或无需再等时，优先执行 STOP。各对话独立，明确要求全部停止才用 STOPALL。仅用本地离线语音。
+**macOS**
+
+```markdown
+## 等待回复
+仅确需我答复或操作且未要求静音时，用 `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Brief` 取本轮播报指引，按其启动一次。跨轮若有待答，收到回复（含取消、改需求）或无需再等，优先将 Brief 换成 Stop 执行。
 ```
 
 ### 第三步　验证并交付
 
-- 在 Codex 的真实终端确认 CODEX_THREAD_ID 或 CODEX_SESSION_ID 可以区分对话。不要用固定共用编号。用独立临时测试编号跑 Start → Status → Stop → Status，状态应从 running 变为 idle。不要影响其他会话。验证后台进程在启动命令返回后仍存活。
+- 在 Codex 的真实终端确认 CODEX_THREAD_ID 或 CODEX_SESSION_ID 可以区分对话。不要用固定共用编号。用独立临时测试编号先跑 Brief 检查只返回一种风格，再按指引跑 Start → Status → Stop → Status，状态应从 running 变为 idle。不要影响其他会话。验证后台进程在启动命令返回后仍存活。
 - 经同意后用真实问题测试，等待首播，再回复检查停止。若 AI 无法在用户电脑上执行、运行环境不允许后台进程或系统无中文语音，请明确说明。不要把模拟测试当作实机验证。
-- 告知用户改了哪些文件、如何切换风格，以及可新开对话加载规则。更换风格只需修改 AGENTS.md 中的播报风格要求，下次启动生效。
+- 告知用户改了哪些文件、如何切换风格，以及可新开对话加载规则。更换风格只需修改 styles.txt 中的选项，下次启动生效。
 - 卸载时先确认是否需要停止全部会话，清理本工具的规则和文件，保留个人配置、备份和其他文件。
 
 脚本不读取对话记录，也不监测用户是否在电脑旁。启动和停止依赖 AI 执行指令。播报内容会被旁人听见，也可能出现在本机命令参数中。Windows 合成后在内存复播，Mac 复用本轮的临时文件。临时音频正常结束时清理。若进程异常退出，可检查系统临时目录中的 codex-voice- 开头的子目录或 Mac 的 run 目录清理残留。默认随机混搭中的玩笑属于提醒文案，不代表实际任务状态。
 
+
+## styles.txt
+
+```text
+中二觉醒
+深情独白
+严肃公文
+一本正经胡说八道
+喜剧现场
+银河系漫游指南式冷幽默
+简洁干练
+温柔陪伴
+俏皮活泼
+贴心管家
+电台主播
+武侠江湖
+太空通讯
+悬疑侦探
+体育解说
+古风诗意
+市井吆喝
+深夜食堂
+猫咪视角
+极简电报
+```
 
 ## remind.ps1
 
 ```powershell
 param(
     [Parameter(Position=0)]
-    [ValidateSet('Start','Stop','Status','StopAll','Worker')]
+    [ValidateSet('Brief','Start','Stop','Status','StopAll','Worker')]
     [string] $Action = 'Status',
     [ValidatePattern('^[a-zA-Z0-9_-]{1,128}$')]
     [string] $ThreadId,
@@ -86,6 +110,14 @@ param(
 )
 # Each worker owns two in-memory events. No prompts, answers or conversation logs are read.
 $ErrorActionPreference = 'Stop'
+if ($Action -eq 'Brief') {
+    $styles = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'styles.txt') -Encoding UTF8 |
+        ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\p{L}\p{Nd}，、]{1,32}$' } | Select-Object -Unique)
+    if (!$styles.Count) { throw 'No valid styles in styles.txt' }
+    $style = Get-Random -InputObject $styles
+    "异步菜单发出后立即、同步提问前执行同脚本 Start -Label '任务名' -Progress '真实进度' -Request '具体请求' -Tail '演绎句'。按实情现写，避开隐私。前三项限汉字数字，各最多12、14、14字。尾句用【$style】紧扣任务，不虚构事实，2至40字，可加，。！？、…。"
+    return
+}
 $firstDelay = 60
 $interval = 30
 $limitMs = 1800000
@@ -259,6 +291,18 @@ label=${2:-}
 progress=${3:-}
 request=${4:-}
 tail=${5:-}
+if [[ $action == Brief ]]; then
+  styles=()
+  n=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:alnum:]，、]{1,32}$ ]] || continue
+    styles[n++]="$line"
+  done < "$dir/../styles.txt"
+  (( n )) || { echo 'No valid styles in styles.txt' >&2; exit 1; }
+  style=${styles[RANDOM % n]}
+  echo "异步菜单发出后立即、同步提问前执行同脚本 Start '任务名' '真实进度' '具体请求' '演绎句'。按实情现写，避开隐私。前三项限汉字数字，各最多12、14、14字。尾句用【$style】紧扣任务，不虚构事实，2至40字，可加，。！？、…。"
+  exit 0
+fi
 if [[ $action == StopAll ]]; then
   for item in "$dir"/chat.*; do
     [[ -f $item ]] && unlink "$item"
