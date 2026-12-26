@@ -3,7 +3,7 @@
 **当 Codex 等你回复时，让电脑开口叫你。**
 
 > 字幕校对，初稿已完成。请确认译文。\
-> 宇宙还在膨胀，我还在原地等你。
+> 这句台词还差你最后一锤定音。
 
 把 [Release](https://github.com/luluyayawawa123/codex-voice-reminder/releases/latest) 里的 ZIP 或这份 README.md 交给能操作本机的 AI，告诉它：
 
@@ -16,7 +16,7 @@
 | Windows | 已实测 | System.Speech 本地中文语音和 FFmpeg |
 | macOS | 理论支持，未在 Mac 实机验证 | say、afplay 和 FFmpeg |
 
-首次等 **60 秒**，之后每 **30 秒** 提醒一次，从启动起最多 **30 分钟**。收到回复后由 AI 停止。多个对话分别计时，撞在一起时只播放一条。前半段先说任务代称、实际进度和需要你做的事。稍停后，再用一句随机台词收尾。两段分别合成，只有后半段随机变化。同一轮等待中用完所选台词才重新洗牌。
+首次等 **60 秒**，之后每 **30 秒** 提醒一次，从启动起最多 **30 分钟**。收到回复后由 AI 停止。多个对话分别计时，撞在一起时只播放一条。前半段先说任务代称、实际进度和需要你做的事。稍停后，再说一句与任务相关的演绎。两段都由当前 AI 在发起等待时现写。首次到点才在本机合成，两段拼成一份音频，本轮原样循环。下一次等待重新写。生成文字占用当前对话的 token，重复播放不请求模型。
 
 ## 给安装 AI 的说明
 
@@ -26,10 +26,10 @@
 
 **想听哪种播报风格？** 保持下列顺序。菜单空间有限时，前两项原样保留，第三项可展开其余风格。支持多选和定制。
 
-1. **随机混搭风格（默认）**。每次从全部 20 类、124 句中抽取，可能刚念完公文，下一句就开始拯救宇宙。
-2. **银河系漫游指南式冷幽默**。24 句原创太空冷笑话。比如“我问过一颗行星，它只会绕圈子。”
+1. **随机混搭风格（默认）**。每次新等待由 AI 从 20 种风格中选一种来创作，尽量不重复上次的风格。
+2. **银河系漫游指南式冷幽默**。用一本正经的星际观察，调侃眼前的具体任务。
 3. **自选风格**。深情独白、中二觉醒、严肃公文、一本正经胡说八道、喜剧现场、简洁干练、温柔陪伴、俏皮活泼、贴心管家、电台主播、武侠江湖、太空通讯、悬疑侦探、体育解说、古风诗意、市井吆喝、深夜食堂、猫咪视角、极简电报。
-4. **自己描述**。根据偏好编写一组简短原创台词，展示样例后再保存。
+4. **自己描述**。把偏好写成创作要求，避免预设台词。
 
 **统一音效**　采用复古街机提示音和机械人声。每句使用本机中文 TTS，再由 FFmpeg 做 220 至 5200 Hz 滤波、11 和 22 毫秒双回声、22% 的 10 位量化混合及响度处理，目标为 −10.5 LUFS，输出 22.05 kHz、16 位单声道。两端共用同一份参数。基础人声随设备而异。只调整合成音频，不改系统音量或静音状态。
 
@@ -37,163 +37,34 @@
 
 1. 确认操作的是用户运行 Codex 的电脑。默认目录为 `~/.codex`，若已设置 CODEX_HOME，使用实际目录，并同步修改下文路径。先读现有全局规则，备份将改动的文件。保留原有内容和编码，不要把本说明整篇写进全局指令。遇到同名但用途不同的文件，先询问。
 2. Windows 确认 Windows PowerShell 5.1 的 System.Speech 有可用的 zh-CN 语音。Mac 用 `/usr/bin/say -v '?'` 确认已有可离线使用的 zh_CN 语音。缺少时告知用户，不自动下载，不改执行策略。两端都要确认 Codex 终端能运行 FFmpeg，支持 lavfi、aevalsrc、aecho、acrusher、loudnorm 和 alimiter。缺失时说明依赖，经用户同意后安装，再做合成测试。
-3. 创建个人目录 `~/.codex/voice-reminder/`。从“台词库”按行读取，以第一个竖线分隔类别和台词。默认保留所有类别，单选或多选只保留对应类别。将去掉类别前缀的台词去重后写到 `phrases.txt`，一行一句，UTF-8 无 BOM，LF 换行。每句只写收尾台词，2 到 32 字，不含任务占位符、虚构进度或私人内容。升级时沿用用户选择的风格，改用新版尾句。
+3. 创建个人目录 `~/.codex/voice-reminder/`。默认随机混搭保留下方整条风格指令。若用户指定风格，用所选风格及简短的创作要求替换这条指令。无需台词库。
 4. 从文末按文件名提取代码块正文，不含围栏。两端都写 `arcade.txt`，保留五行，不折行，UTF-8 无 BOM，LF 换行。Windows 另写 `remind.ps1`，UTF-8 **带 BOM**。Mac 另写 `remind.sh`，UTF-8 **无 BOM**，LF 换行。Mac 可将脚本中自动选取的 voice 改成用户确认过的本地声音名称。无需管理员权限。
 5. 将下面的规则合并进生效的用户级 AGENTS.md，更新时替换原有语音提醒小节，避免重复。把 START、STOP、STOPALL 换成本平台实际命令。不要同时放两套命令。
 
 | 操作 | Windows PowerShell | macOS |
 | --- | --- | --- |
-| START | `& "$HOME\.codex\voice-reminder\remind.ps1" Start -Label '字幕校对' -Progress '初稿已完成' -Request '请确认译文'` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Start '字幕校对' '初稿已完成' '请确认译文'` |
+| START | `& "$HOME\.codex\voice-reminder\remind.ps1" Start -Label '字幕校对' -Progress '初稿已完成' -Request '请确认译文' -Tail '这句台词还差你最后一锤定音。'` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Start '字幕校对' '初稿已完成' '请确认译文' '这句台词还差你最后一锤定音。'` |
 | STOP | `& "$HOME\.codex\voice-reminder\remind.ps1" Stop` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" Stop` |
 | STOPALL | `& "$HOME\.codex\voice-reminder\remind.ps1" StopAll` | `/bin/bash "$HOME/.codex/voice-reminder/remind.sh" StopAll` |
 
 ```markdown
 ## 等待我回复时的语音提醒
 
-- 仅在确实需要我回答问题、做选择、确认或手动操作时，执行 START。三个参数都要替换。依次为能区分窗口的任务代称、真实进度、我需要做的具体操作。只用汉字或数字，任务名建议 2 到 8 字，最多 12 字，后两项各最多 14 字。没有完成就不说完成，只陈述事实，随机收尾交给脚本。不要包含人名、隐私、完整标题、路径或原问题。敏感场景用“当前对话”。
-- 异步菜单发出后立即启动，同步提问前启动。每次等待只启动一次。60 秒首播，此后每 30 秒一次，启动满 30 分钟自动结束，同一问题超时后不重新启动。
-- 收到回复（含取消、改需求）时，若本对话有待答问题，先执行 STOP。跨轮次也检查上轮是否待答。问题自行解决或等待结束时立即停止。
-- 各对话独立，仅在我明确要求停止全部提醒时执行 STOPALL。普通进度、完成通知、可选建议和要求静音时不提醒。只使用离线本机语音。
+- 仅需我选择、澄清、确认或操作时执行 START。异步菜单发出后立即启动，同步提问前启动。每轮一次，60 秒首播，间隔 30 秒，满半小时不重启。静音要求优先，进度、单纯完工、可选建议不提醒。
+- 根据当前对话一次现写四项，禁用隐私、路径、原问题。前三项限汉字数字，依次为可区分窗口的任务代称、真实进度、具体请求，最多 12、14、14 字。第四项紧扣该任务细节演绎一句，不照抄、不虚构事实，2 至 40 字，限汉字数字及，。！？、…。本轮复播同一音频，不另调模型。
+- 随机混搭，每轮任选一种，尽量避开上次：中二、深情、公文、正经胡说、喜剧、银河系漫游指南式冷幽默、干练、温柔、俏皮、管家、电台、武侠、太空、侦探、体育解说、古风、吆喝、食堂、猫咪、电报。
+- 跨轮也检查待答。收到回复（含取消、改需求）或无需再等时，优先执行 STOP。各对话独立，明确要求全部停止才用 STOPALL。仅用本地离线语音。
 ```
 
 ### 第三步　验证并交付
 
 - 在 Codex 的真实终端确认 CODEX_THREAD_ID 或 CODEX_SESSION_ID 可以区分对话。不要用固定共用编号。用独立临时测试编号跑 Start → Status → Stop → Status，状态应从 running 变为 idle。不要影响其他会话。验证后台进程在启动命令返回后仍存活。
 - 经同意后用真实问题测试，等待首播，再回复检查停止。若 AI 无法在用户电脑上执行、运行环境不允许后台进程或系统无中文语音，请明确说明。不要把模拟测试当作实机验证。
-- 告知用户改了哪些文件、如何切换风格，以及可新开对话加载规则。更换风格只需重写 phrases.txt，下次启动生效。
+- 告知用户改了哪些文件、如何切换风格，以及可新开对话加载规则。更换风格只需修改 AGENTS.md 中的播报风格要求，下次启动生效。
 - 卸载时先确认是否需要停止全部会话，清理本工具的规则和文件，保留个人配置、备份和其他文件。
 
-脚本不读取对话记录，也不监测用户是否在电脑旁。启动和停止依赖 AI 执行指令。任务代称、进度和操作会被旁人听见，也可能出现在本机命令参数中。两端在临时目录处理单句音频，正常使用后清理。若进程异常退出，可检查系统临时目录中的 codex-voice- 开头的子目录或 Mac 的 run 目录清理残留。默认随机混搭中的玩笑属于提醒文案，不代表实际任务状态。
+脚本不读取对话记录，也不监测用户是否在电脑旁。启动和停止依赖 AI 执行指令。播报内容会被旁人听见，也可能出现在本机命令参数中。Windows 合成后在内存复播，Mac 复用本轮的临时文件。临时音频正常结束时清理。若进程异常退出，可检查系统临时目录中的 codex-voice- 开头的子目录或 Mac 的 run 目录清理残留。默认随机混搭中的玩笑属于提醒文案，不代表实际任务状态。
 
-
-## 台词库
-
-```text
-银河系漫游指南式冷幽默|宇宙还在膨胀，我还在原地等你。
-银河系漫游指南式冷幽默|银河议会同意，等你回来再表决。
-银河系漫游指南式冷幽默|按银河标准，你来得非常早。
-银河系漫游指南式冷幽默|我问过一颗行星，它只会绕圈子。
-银河系漫游指南式冷幽默|附近的黑洞很会听，可惜从来不答。
-银河系漫游指南式冷幽默|时间旅行部建议你昨天就来。
-银河系漫游指南式冷幽默|未来的你建议，现在的你先看一眼。
-银河系漫游指南式冷幽默|平行宇宙的答复，在这里不能报销。
-银河系漫游指南式冷幽默|按光年来算，你离键盘近得惊人。
-银河系漫游指南式冷幽默|全银河的智慧生命里，我只找到了你。
-银河系漫游指南式冷幽默|宇宙没有中心，这条消息有。
-银河系漫游指南式冷幽默|我试过心灵感应，看来你那边没开。
-银河系漫游指南式冷幽默|银河邮局说，用嘴提醒比较快。
-银河系漫游指南式冷幽默|这点等待，还用不上地质年表。
-银河系漫游指南式冷幽默|请沿时间向前走，有空时左转。
-银河系漫游指南式冷幽默|宇宙把这个问题，又转回了地球。
-银河系漫游指南式冷幽默|附近的射电望远镜，已经下班了。
-银河系漫游指南式冷幽默|星星倒是很多，会点鼠标的很少。
-银河系漫游指南式冷幽默|整条银河都很忙，只有我专程来找你。
-银河系漫游指南式冷幽默|银河办事处声明，不必邮寄整颗行星。
-银河系漫游指南式冷幽默|如果你在火星，回程路费另算。
-银河系漫游指南式冷幽默|宇宙大体正常，局部有点想你。
-银河系漫游指南式冷幽默|地球转了半天，还是得你来。
-银河系漫游指南式冷幽默|银河很大，幸好你有快捷键。
-简洁干练|就这一项。
-简洁干练|以上。
-简洁干练|轮到你了。
-简洁干练|等你回复。
-简洁干练|请看一下。
-简洁干练|交给你了。
-温柔陪伴|忙完手头的事再来吧。
-温柔陪伴|我在这里等你。
-温柔陪伴|别急，慢慢来。
-温柔陪伴|有空时，给我个回音吧。
-温柔陪伴|歇口气再看也行。
-温柔陪伴|我会在这里陪你。
-俏皮活泼|叮咚，我来敲门啦。
-俏皮活泼|我先冒个泡。
-俏皮活泼|喊你一声，听见没？
-俏皮活泼|小板凳已经搬好啦。
-俏皮活泼|收到请眨眨眼。
-俏皮活泼|到你闪亮登场啦。
-贴心管家|等您指示。
-贴心管家|劳您过目。
-贴心管家|我在此恭候。
-贴心管家|您方便时处理即可。
-贴心管家|有劳您了。
-贴心管家|静候您的回复。
-电台主播|这里是回音电台。
-电台主播|话筒交给你。
-电台主播|期待你的连线。
-电台主播|今天的听众，只有你。
-电台主播|下一个声音，交给你。
-电台主播|本次插播到此结束。
-武侠江湖|少侠，静候回音。
-武侠江湖|大侠，请出招。
-武侠江湖|江湖路远，飞鸽先行。
-武侠江湖|请阁下定夺。
-武侠江湖|这回，轮到你落子了。
-武侠江湖|在下先行拱手。
-太空通讯|指挥官，收到请回答。
-太空通讯|地面呼叫完毕。
-太空通讯|舰长，等你回话。
-太空通讯|通讯频道为你保留。
-太空通讯|星舰原地待命。
-太空通讯|期待你的信号。
-深情独白|人海再大，我也认得你的回音。
-深情独白|我把下一句留给你。
-深情独白|我还为你留着一盏灯。
-深情独白|风吹过了，我还在等。
-深情独白|世界很吵，我只等你一句。
-深情独白|这一刻，想听听你的声音。
-中二觉醒|觉醒吧，键盘的主人！
-中二觉醒|命运的齿轮，等你拨动！
-中二觉醒|以回车键之名，回应我吧！
-中二觉醒|最后的答案，由你书写！
-中二觉醒|是时候解除封印了！
-中二觉醒|登场吧，被选中的人！
-严肃公文|特此提醒。
-严肃公文|以上情况，敬请知悉。
-严肃公文|请予关注。
-严肃公文|专此奉告。
-严肃公文|以上事项，烦请留意。
-严肃公文|本次通知到此结束。
-一本正经胡说八道|据统计，你本人最适合代表你。
-一本正经胡说八道|据键盘介绍，答案在你手上。
-一本正经胡说八道|本次提醒，已成功提醒了我自己。
-一本正经胡说八道|经确认，等待需要花费时间。
-一本正经胡说八道|从空气流动看，你大概在地球上。
-一本正经胡说八道|我郑重宣布，以上就是上文。
-喜剧现场|别看我，我也是来传话的。
-喜剧现场|光标等得眼睛都眨酸了。
-喜剧现场|鼠标已经把手搓热了。
-喜剧现场|你再不来，我就再来。
-喜剧现场|出场费是一句谢谢。
-喜剧现场|隔壁的空格键都坐不住了。
-悬疑侦探|最后一块拼图，在你手里。
-悬疑侦探|侦探，请回到现场。
-悬疑侦探|线索指向你的键盘。
-悬疑侦探|这件事，还差你的证词。
-体育解说|好球，传到你手上了！
-体育解说|现在轮到你发球。
-体育解说|镜头给到你。
-体育解说|接力棒交给你了。
-古风诗意|纸短情长，静候回音。
-古风诗意|清风传信，盼君答。
-古风诗意|余下半句，待君续。
-古风诗意|灯下留白，等君落笔。
-市井吆喝|走过路过，别错过。
-市井吆喝|瞧一瞧，看一看喽。
-市井吆喝|有空搭句话呗。
-市井吆喝|您嘞，给个回音。
-深夜食堂|给你留了个位子。
-深夜食堂|趁热，来看看吧。
-深夜食堂|小店等你点单。
-深夜食堂|茶泡好了，就等你来。
-猫咪视角|喵，我先去晒太阳。
-猫咪视角|我只会喵，还是你来吧。
-猫咪视角|听到了就动动耳朵。
-猫咪视角|喵，键盘先还给你。
-极简电报|待复。
-极简电报|完毕。
-极简电报|请讲。
-极简电报|候复。
-```
 
 ## remind.ps1
 
@@ -205,11 +76,13 @@ param(
     [ValidatePattern('^[a-zA-Z0-9_-]{1,128}$')]
     [string] $ThreadId,
     [ValidatePattern('^[\p{L}\p{Nd}]{1,12}$')]
-    [string] $Label = '当前对话',
+    [string] $Label,
     [ValidatePattern('^[\p{L}\p{Nd}]{1,14}$')]
-    [string] $Progress = '有待答问题',
+    [string] $Progress,
     [ValidatePattern('^[\p{L}\p{Nd}]{1,14}$')]
-    [string] $Request = '请回复'
+    [string] $Request,
+    [ValidatePattern('^[\p{L}\p{Nd}，。！？、…]{2,40}$')]
+    [string] $Tail
 )
 # Each worker owns two in-memory events. No prompts, answers or conversation logs are read.
 $ErrorActionPreference = 'Stop'
@@ -232,6 +105,9 @@ function Open-ReminderEvent([string]$EventName) {
     }
 }
 
+if ($Action -in 'Start','Worker' -and (!$Label -or !$Progress -or !$Request -or !$Tail)) {
+    throw 'Supply -Label, -Progress, -Request and -Tail for this turn.'
+}
 if ($Action -ne 'Worker') {
     $key = if ($Action -eq 'StopAll') { $allName } else { $name }
     $evt = Open-ReminderEvent $key
@@ -256,7 +132,7 @@ if ($Action -ne 'Worker') {
         Start-Sleep -Milliseconds 60
     } while ([DateTime]::UtcNow -lt $until)
     $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $params = @('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-Action','Worker','-ThreadId',$ThreadId,'-Label',$Label,'-Progress',$Progress,'-Request',$Request)
+    $params = @('-NoLogo','-NoProfile','-NonInteractive','-File',('"' + $PSCommandPath + '"'),'-Action','Worker','-ThreadId',$ThreadId,'-Label',$Label,'-Progress',$Progress,'-Request',$Request,'-Tail',$Tail)
     $proc = Start-Process -FilePath $shell -WindowStyle Hidden -ArgumentList $params -PassThru
     try {
         $until = [DateTime]::UtcNow.AddSeconds(5)
@@ -326,17 +202,7 @@ try {
     $all = [Threading.EventWaitHandle]::new($false,'ManualReset',$allName)
     $events = [Threading.WaitHandle[]]@($mine,$all)
     $gate = [Threading.Mutex]::new($false,($prefix + 'speaker'))
-    $file = Join-Path $PSScriptRoot 'phrases.txt'
-    $lines = @()
-    if (Test-Path -LiteralPath $file) {
-        $lines = @(Get-Content -LiteralPath $file -Encoding UTF8 |
-            Where-Object { $_.Length -ge 2 -and $_.Length -le 32 -and !$_.Contains('{任务}') } |
-            Select-Object -Unique)
-    }
-    if (!$lines.Count) { $lines = @('等你回复。','交给你了。') }
-    $bag = @()
-    $last = ''
-
+    $bytes = $null
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $next = $firstDelay * 1000
     while ($timer.ElapsedMilliseconds -lt $limitMs) {
@@ -351,12 +217,7 @@ try {
         if (!$speaking) { continue }
         try {
             if ([Threading.WaitHandle]::WaitAny($events,0) -ne [Threading.WaitHandle]::WaitTimeout) { break }
-            if (!$bag.Count) { $bag = @($lines) }
-            $choices = @($bag | Where-Object { $_ -ne $last })
-            if (!$choices.Count) { $choices = $bag }
-            $last = Get-Random -InputObject $choices
-            $bag = @($bag | Where-Object { $_ -ne $last })
-            $bytes = Convert-ReminderVoice $voice $last
+            if ($null -eq $bytes) { $bytes = Convert-ReminderVoice $voice $Tail }
             if ($timer.ElapsedMilliseconds -ge $limitMs -or $mine.WaitOne(0) -or $all.WaitOne(0)) { break }
             $stream = [IO.MemoryStream]::new($bytes)
             $player = New-Object System.Media.SoundPlayer
@@ -394,9 +255,10 @@ dir="$HOME/.codex/voice-reminder/run"
 mkdir -p "$dir" || exit 1
 action=${1:-Status}
 id=${CODEX_THREAD_ID:-${CODEX_SESSION_ID:-}}
-label=${2:-当前对话}
-progress=${3:-有待答问题}
-request=${4:-请回复}
+label=${2:-}
+progress=${3:-}
+request=${4:-}
+tail=${5:-}
 if [[ $action == StopAll ]]; then
   for item in "$dir"/chat.*; do
     [[ -f $item ]] && unlink "$item"
@@ -427,16 +289,17 @@ case $action in
     if active "$chat"; then echo running; exit 0; fi
     [[ $label =~ ^[[:alnum:]]{1,12}$ ]] || { echo 'Invalid label' >&2; exit 1; }
     [[ $progress =~ ^[[:alnum:]]{1,14}$ && $request =~ ^[[:alnum:]]{1,14}$ ]] || { echo 'Invalid progress or request' >&2; exit 1; }
+    [[ $tail =~ ^[[:alnum:]，。！？、…]{2,40}$ ]] || { echo 'Invalid or missing tail' >&2; exit 1; }
     command -v ffmpeg >/dev/null && [[ -r "$dir/../arcade.txt" ]] || { echo 'Missing ffmpeg or arcade.txt' >&2; exit 1; }
     voice=$(/usr/bin/say -v '?' | awk '/[[:space:]]zh_CN[[:space:]]/ {sub(/[[:space:]]+zh_CN.*/, ""); print; exit}')
     [[ -n $voice ]] || { echo 'No local zh_CN voice' >&2; exit 1; }
-    nohup /bin/bash "$0" Worker "$label" "$progress" "$request" "$voice" </dev/null >/dev/null 2>&1 &
+    nohup /bin/bash "$0" Worker "$label" "$progress" "$request" "$tail" "$voice" </dev/null >/dev/null 2>&1 &
     for ((i=0;i<30;i++)); do
       if active "$chat"; then echo started; exit 0; fi
       sleep 0.1
     done
     echo 'Worker failed' >&2; exit 1;;
-  Worker) voice=${5:?missing voice};;
+  Worker) voice=${6:?missing voice};;
   *) exit 2;;
 esac
 token="$dir/worker.$$"
@@ -458,6 +321,7 @@ claim "$chat" || exit 0
 tmp=$(mktemp -d "$dir/audio.XXXXXXXX") || exit 1
 { IFS= read -r intro; IFS= read -r mix; IFS= read -r trim; IFS= read -r norm; IFS= read -r join || [[ -n $join ]]; } < "$dir/../arcade.txt" || exit 1
 speak() {
+  if [[ -s "$tmp/out.wav" ]]; then exec /usr/bin/afplay "$tmp/out.wav"; fi
   local opts=(-nostdin -v error -y)
   local pcm=(-ac 1 -ar 22050 -c:a pcm_s16le)
   /usr/bin/say -v "$voice" -o "$tmp/facts.wav" --file-format=WAVE --data-format=LEI16@22050 "${label}，${progress}。${request}。" || exit 1
@@ -467,23 +331,10 @@ speak() {
   ffmpeg "${opts[@]}" -i "$tmp/intro.wav" -i "$tmp/in.wav" -filter_complex "$mix" -map '[out]' "${pcm[@]}" "$tmp/mix.wav" || exit 1
   ffmpeg "${opts[@]}" -i "$tmp/mix.wav" -af "$trim" "${pcm[@]}" "$tmp/active.wav" || exit 1
   ffmpeg "${opts[@]}" -i "$tmp/active.wav" -af "$norm" "${pcm[@]}" "$tmp/out.wav" || exit 1
+  rm -f "$tmp"/{facts,tail,in,intro,mix,active}.wav
+  waiting || exit 0
   exec /usr/bin/afplay "$tmp/out.wav"
 }
-lines=()
-count=0
-file="$dir/../phrases.txt"
-if [[ -r $file ]]; then
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ $line != *'{任务}'* && ${#line} -ge 2 && ${#line} -le 32 ]] || continue
-    lines[count++]="$line"
-  done < "$file"
-fi
-if (( count == 0 )); then
-  lines=('等你回复。' '交给你了。')
-  count=2
-fi
-left=0
-last=''
 SECONDS=0
 next=60
 waiting() { (( SECONDS < 1800 )) && [[ $(owner "$chat") == "$$" ]]; }
@@ -492,16 +343,7 @@ while waiting; do
   next=$((SECONDS + 30))
   claim "$gate" || continue
   waiting || exit 0
-  if (( left == 0 )); then
-    bag=("${lines[@]}")
-    left=$count
-  fi
-  pick=$((RANDOM % left))
-  if (( left > 1 )) && [[ ${bag[pick]} == "$last" ]]; then pick=$(((pick+1) % left)); fi
-  last=${bag[pick]}
-  left=$((left-1))
-  bag[pick]=${bag[left]}
-  speak "$last" &
+  speak "$tail" &
   child=$!
   while kill -0 "$child" 2>/dev/null; do
     waiting || exit 0
@@ -509,7 +351,6 @@ while waiting; do
   done
   wait "$child" || exit 1
   child=
-  rm -f "$tmp"/{facts,tail,in,intro,mix,active,out}.wav
   release "$gate"
 done
 ```
